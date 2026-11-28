@@ -10,6 +10,7 @@
   const CALL_RE = /handleclasscoursecontentunit\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)/i;
   const DOC_PATH_RE = /\/Academy\/a\/referenceMeterials\/[A-Za-z]+\/[0-9a-fA-F-]{36}/i;
   let panel = null;
+  let hadSelection = false;
 
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
   const safeName = value => clean(value).replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/[. ]+$/g, '').slice(0, 120) || 'PESU slides';
@@ -153,7 +154,6 @@
     tables.forEach(decorateTable);
     if (tables.size) {
       ensurePanel();
-      panel.style.display = 'block';
       updatePanel();
     }
   }
@@ -174,7 +174,6 @@
         <div class="psm-count">Selected classes: 0</div>
         <div class="psm-slide-count">Selected slides: 0</div>
         <label class="psm-label">Output filename<input type="text" class="psm-name" autocomplete="off"></label>
-        <label class="psm-opt"><input type="checkbox" class="psm-divider" checked> Add a title page before each class</label>
         <button type="button" class="psm-go" disabled>Merge &amp; Download PDF</button>
         <div class="psm-progress" role="progressbar" aria-label="Extraction progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
         <div class="psm-status" role="status" aria-live="polite"></div>
@@ -190,12 +189,6 @@
     });
     panel.querySelector('.psm-go').addEventListener('click', startMerge);
     panel.querySelector('.psm-name').addEventListener('input', event => { event.target.dataset.userEdited = 'true'; });
-    chrome.storage.local.get('psmDivider').then(data => {
-      if (panel && data.psmDivider === false) panel.querySelector('.psm-divider').checked = false;
-    }).catch(() => setStatus('Could not load saved preferences.', true));
-    panel.querySelector('.psm-divider').addEventListener('change', event => {
-      chrome.storage.local.set({ psmDivider: event.target.checked }).catch(() => setStatus('Could not save this preference.', true));
-    });
   }
 
   function updatePanel() {
@@ -205,6 +198,13 @@
     panel.querySelector('.psm-count').textContent = `Selected classes: ${items.length}`;
     panel.querySelector('.psm-slide-count').textContent = `Selected slides: ${slideTotal}`;
     panel.querySelector('.psm-go').disabled = items.length === 0;
+    panel.classList.toggle('psm-active', items.length > 0);
+    if (items.length > 0 && !hadSelection) {
+      panel.classList.remove('psm-collapsed');
+      panel.querySelector('.psm-min').textContent = '−';
+      panel.querySelector('.psm-min').setAttribute('aria-label', 'Minimise panel');
+    }
+    hadSelection = items.length > 0;
     const name = panel.querySelector('.psm-name');
     if (!name.dataset.userEdited) name.value = safeName(`${courseName()} ${unitName()} slides`);
 
@@ -306,7 +306,6 @@
       const fileName = safeName(panel.querySelector('.psm-name').value);
       const job = {
         fileName: /\.pdf$/i.test(fileName) ? fileName : `${fileName}.pdf`,
-        divider: panel.querySelector('.psm-divider').checked,
         course: courseName(), unit: unitName(), classes
       };
       const result = await chrome.runtime.sendMessage({ type: 'PSM_START_MERGE', job });

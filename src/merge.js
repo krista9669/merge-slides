@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -120,24 +120,12 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
     const output = await PDFDocument.create();
     output.setTitle(`${job.course} ${job.unit} slides`);
     output.setCreator('PESU Slides Merger');
-    const fonts = {
-      regular: await output.embedFont(StandardFonts.Helvetica),
-      bold: await output.embedFont(StandardFonts.HelveticaBold)
-    };
     let merged = 0;
     for (const part of parts) {
-      let dividerAdded = false;
       for (const file of part.files) {
         try {
           const source = await PDFDocument.load(file.bytes);
           const indices = source.getPageIndices();
-          if (job.divider && !dividerAdded && indices.length) {
-            const first = source.getPage(0).getSize();
-            addTitlePage(output, fonts, [first.width, first.height], {
-              course: job.course, unit: job.unit, index: part.index, title: part.title
-            });
-            dividerAdded = true;
-          }
           const pages = await output.copyPages(source, indices);
           pages.forEach(page => output.addPage(page));
         } catch (error) {
@@ -173,32 +161,6 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
     reportProgress(summary, 1);
     document.title = `Done · ${job.fileName}`;
     await chrome.storage.session.remove(jobId);
-  }
-
-  function addTitlePage(doc, embeddedFonts, size, info) {
-    const [width, height] = size;
-    const page = doc.addPage([width, height]);
-    page.drawRectangle({ x: 0, y: height - height * 0.018, width, height: height * 0.018, color: rgb(0.08, 0.31, 0.58) });
-    const margin = width * 0.09;
-    const small = Math.max(10, Math.round(height * 0.026));
-    const large = Math.max(18, Math.round(height * 0.06));
-    const ascii = value => String(value || '').normalize('NFKD').replace(/[–—]/g, '-').replace(/[^\x20-\x7E]/g, '').trim();
-    page.drawText(ascii([info.course, info.unit].filter(Boolean).join('  |  ')), { x: margin, y: height * 0.72, size: small, font: embeddedFonts.regular, color: rgb(0.35, 0.42, 0.5) });
-    page.drawText(`Class ${info.index}`, { x: margin, y: height * 0.61, size: small * 1.2, font: embeddedFonts.bold, color: rgb(0.08, 0.31, 0.58) });
-    const title = ascii(info.title) || 'Untitled class';
-    const words = title.split(/\s+/);
-    const lines = [];
-    let line = '';
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (embeddedFonts.bold.widthOfTextAtSize(next, large) <= width - margin * 2 || !line) line = next;
-      else { lines.push(line); line = word; }
-    }
-    if (line) lines.push(line);
-    lines.slice(0, 4).forEach((text, index) => page.drawText(text, {
-      x: margin, y: height * 0.5 - index * large * 1.25, size: large,
-      font: embeddedFonts.bold, color: rgb(0.12, 0.18, 0.25)
-    }));
   }
 
   run().catch(async error => {

@@ -5,9 +5,8 @@ A Chromium extension that adds class-selection checkboxes directly to PESU Acade
 ## Features
 - Checkbox beside each class row that has slides; rows without slides are disabled.
 - Header checkbox selects/deselects all classes with slides.
-- Floating, collapsible panel with live selected class and slide counts.
+- Floating panel appears only while one or more classes are selected; it can be minimized while open.
 - Editable output filename.
-- Optional title page before each class.
 - Dedicated merge tab with extraction/download/merge progress and class/slide-specific errors.
 - PDF processing happens locally in the browser. No PESU credentials are requested or stored by this extension.
 
@@ -17,15 +16,13 @@ A Chromium extension that adds class-selection checkboxes directly to PESU Acade
 3. Open `brave://extensions` (or `chrome://extensions`).
 4. Enable Developer mode and choose **Load unpacked**.
 5. Select the generated `dist` folder.
-6. Refresh your already-open PESU Academy tab.
-7. Refresh the PESU Academy tab, open a course and a Unit tab. Checkboxes and the floating panel should appear in the Course Units table.
+6. Refresh the PESU Academy tab and open a course and a Unit tab. Class checkboxes should appear in the Course Units table; the panel appears after selecting a class.
 
 ## Use
 1. Tick the classes you want, or use the checkbox in the table header.
 2. Edit the output filename if desired.
-3. Choose whether to add a title page before each class.
-4. Click **Merge & download PDF**.
-5. A new extension tab fetches the dynamically discovered PDF references and merges files in course-table order. Progress and completion status are also reflected in the page panel.
+3. Click **Merge & Download PDF**. No title pages are added.
+4. A new extension tab fetches the dynamically discovered PDF references and merges files in course-table order. Progress and completion status are also reflected in the page panel.
 
 ## Notes and limitations
 - Extraction reads the class-row handler and requests that class's slide listing through the active PESU page session. It discovers reference-material/PDF URLs from the returned page; no URL, UUID, signature, cookie, or session token is hardcoded.
@@ -36,7 +33,7 @@ A Chromium extension that adds class-selection checkboxes directly to PESU Acade
 - Temporary signed URLs and document identifiers are handled in memory for the active merge. Do not share DevTools request URLs or commit session data.
 
 ## Permissions
-- `storage`: remembers the title-page preference and passes the merge job to the merge tab.
+- `storage`: passes the merge job to the merge tab.
 - PESU Academy host access: reads the selected course's slide references using the student's active session.
 - `files.pesuacademy.com`: permits retrieval of PESU-hosted slide files.
 

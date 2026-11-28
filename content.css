@@ -1,7 +1,8 @@
 .psm-cell{width:38px;min-width:38px;text-align:center!important;vertical-align:middle!important;cursor:default!important}
 .psm-cell input[type=checkbox]{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#1457a6;vertical-align:middle}
 .psm-cell input:disabled{cursor:not-allowed;opacity:.3}
-#psm-panel{display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:fixed!important;right:clamp(8px,2vw,22px)!important;bottom:clamp(8px,2vh,22px)!important;z-index:2147483647!important;width:min(340px,calc(100vw - 16px))!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;background:#fff!important;border:1px solid #d6deea!important;border-radius:13px!important;box-shadow:0 12px 38px rgba(16,35,63,.28)!important;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif!important;color:#1b2b43!important}
+#psm-panel{display:none!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:fixed!important;right:clamp(8px,2vw,22px)!important;bottom:clamp(8px,2vh,22px)!important;z-index:2147483647!important;width:min(340px,calc(100vw - 16px))!important;max-height:calc(100vh - 16px)!important;overflow-y:auto!important;background:#fff!important;border:1px solid #d6deea!important;border-radius:13px!important;box-shadow:0 12px 38px rgba(16,35,63,.28)!important;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif!important;color:#1b2b43!important}
+#psm-panel.psm-active{display:block!important}
 #psm-panel *{box-sizing:border-box}
 #psm-panel .psm-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:11px 13px;background:#17386f;color:#fff;font-weight:700;font-size:14px}
 #psm-panel .psm-brand{display:flex;align-items:center;gap:9px}
@@ -13,8 +14,6 @@
 #psm-panel .psm-slide-count{color:#51647c;font-size:12px}
 #psm-panel .psm-label{display:flex;flex-direction:column;gap:5px;margin:0;color:#596b82;font-size:12px;font-weight:600}
 #psm-panel .psm-name{width:100%;padding:9px 10px;border:1px solid #d4deea;border-radius:8px;background:#fff;color:#1b2b43;font:13px system-ui}
-#psm-panel .psm-opt{display:flex;align-items:center;gap:7px;margin:0;color:#4e6077;font-size:12px;font-weight:400}
-#psm-panel .psm-opt input{accent-color:#17386f}
 #psm-panel .psm-go{width:100%;padding:11px;border:0;border-radius:8px;background:#17386f;color:#fff;font-weight:700;font-size:13px;cursor:pointer}
 #psm-panel .psm-go:disabled{background:#aebbd0;cursor:not-allowed}
 #psm-panel .psm-progress{height:5px;overflow:hidden;border-radius:5px;background:#e8edf4}
