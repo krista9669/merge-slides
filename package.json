@@ -1,11 +1,10 @@
 {
   "name": "pesu-slides-merger-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome extension for discovering and merging PESU Academy lecture PDFs",
   "scripts": {
-    "build": "esbuild src/background.js --bundle --platform=browser --target=chrome120 --outfile=dist/background.js && esbuild src/popup.js --bundle --platform=browser --target=chrome120 --outfile=dist/popup.js && node scripts/copy-static.mjs",
-    "dev": "npm run build"
+    "build": "esbuild src/background.js --bundle --platform=browser --target=chrome120 --outfile=dist/background.js && esbuild src/popup.js --bundle --platform=browser --target=chrome120 --outfile=dist/popup.js && node scripts/copy-static.mjs"
   },
   "dependencies": { "pdf-lib": "^1.17.1" },
   "devDependencies": { "esbuild": "^0.24.0" }

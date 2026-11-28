@@ -1,47 +1,40 @@
-# PESU Slides Merger — Chrome Extension (v0.1.0)
+# PESU Slides Merger — Chrome Extension v0.2.0
 
-A local-first Manifest V3 Chrome extension for discovering PDF links on PESU Academy pages, downloading selected files, and merging selected PDFs in the chosen order.
+Local-first Manifest V3 extension for capturing PDFs requested by the PESU Academy embedded materials viewer, then downloading or merging them locally.
 
-## Current capabilities
-- Uses the student's existing signed-in PESU Academy browser session; it does not ask for or store PESU passwords.
-- Scans PDF links on visited Academy pages and watches for dynamically added links.
-- Groups discovered files by a best-effort subject label derived from the current page.
-- Stores discovered link metadata locally in `chrome.storage.local`.
-- Downloads selected links using Chrome's download manager.
-- Merges selected PDFs in the background using `pdf-lib` (in the order they appear in the discovered list).
+## What changed in 0.2.0
 
-## Important limitations
-- This is an initial connector, not a verified PESU-specific parser. PESU's actual course/material pages may expose files through buttons, JavaScript handlers, embedded viewers, or API responses rather than ordinary PDF anchors. Those require inspecting the real portal DOM/network behavior and adapting the content script.
-- Automatic discovery runs on pages the student visits. It does not crawl every course in the account or bypass access controls.
-- The current subject label is heuristic. A later adapter should read the actual course/unit breadcrumbs from PESU's page structure.
-- PDF merging works only when the fetched resource is a readable PDF and the portal permits the browser extension origin to fetch it with the existing session. Some authenticated endpoints may need a different user-authorised download flow.
-- Files are not uploaded to a server. Each student's discovery list stays in their own browser profile.
+- Watches requests to `https://files.pesuacademy.com/elearning/*` with the Chrome `webRequest` API.
+- Captures only PDF URLs, never cookies, authorization headers, or request bodies.
+- Associates captured PDFs with the latest page context reported by the PESU content script.
+- Stores metadata and signed URLs in `chrome.storage.local` in the student's browser profile only.
+- Adds the `files.pesuacademy.com` host permission required to download/merge the captured PDF.
+- Retains direct PDF-anchor scanning as a fallback.
 
 ## Build
+
 Requires Node.js 18+ and npm.
 
-```bash
+```powershell
 npm install
 npm run build
 ```
 
-The unpacked extension is generated in `dist/`.
+Load the generated `dist` folder from `chrome://extensions` (Developer mode → Load unpacked).
 
-## Load in Chrome
-1. Sign in to PESU Academy in Chrome.
-2. Open `chrome://extensions`.
-3. Enable **Developer mode**.
-4. Click **Load unpacked** and select this project's `dist/` folder.
-5. Open a PESU Academy course/materials page.
-6. Click the extension and choose **Scan page**.
-7. Select discovered PDFs, then download or merge them.
+## Test
 
-## Privacy and permissions
-- No credentials are collected or transmitted.
-- Slide URLs and titles are stored locally in Chrome storage.
-- `downloads` is used only after the student clicks Download or Merge.
-- Host access is restricted to PESU Academy.
-- Do not redistribute course materials without checking PESU's and the instructors' sharing/copyright rules.
+1. Sign in to PESU Academy.
+2. Open a course and a class's Slides tab.
+3. Open/click the slide so the embedded PDF viewer requests the document.
+4. Open the extension and click **Refresh**. The detected PDF should appear.
+5. Select it and test **Download selected**. Test merge with two or more PDFs.
 
-## Next engineering step
-Inspect the authenticated course page's DOM and permitted network requests using a test student account, then implement a dedicated PESU page adapter for accurate subject/unit names and any non-anchor document controls. Never commit credentials, cookies, or session tokens.
+If no PDF appears, keep the Network panel open and confirm the request host/path is still `files.pesuacademy.com/elearning/...pdf`. Some browser versions may attribute the PDF viewer request to an internal viewer tab in a way that prevents the extension from receiving a usable `tabId`; if so, the next fallback is a small user-triggered capture flow in the page itself.
+
+## Privacy and safety
+
+- No PESU credentials are collected or transmitted.
+- Signed PDF URLs are temporary bearer links. They are stored only in local Chrome storage and must not be pasted into chats, committed to Git, or shared.
+- The extension does not crawl courses the student has not opened or bypass PESU access controls.
+- Use downloaded course materials only in accordance with PESU and instructor rules.

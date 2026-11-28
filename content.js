@@ -2,48 +2,51 @@
   if (window.__pesuSlidesMergerLoaded) return;
   window.__pesuSlidesMergerLoaded = true;
 
-  const STORAGE_KEY = 'pesu_discovered_slides';
-  const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const isPdf = (url, text) => /\.pdf(?:$|[?#])/i.test(url) || (/slide|lecture|notes|material|unit|module/i.test(text) && /\.(pdf|ashx|aspx)(?:$|[?#])/i.test(url));
-  const inferSubject = () => {
-    const crumbs = [...document.querySelectorAll('h1,h2,[class*=breadcrumb] a,[class*=course]')]
-      .map(e => clean(e.textContent)).filter(Boolean);
-    return crumbs.find(s => s.length > 2 && s.length < 90) || clean(document.title) || 'Uncategorised';
-  };
-  const scan = async () => {
-    const found = [];
-    for (const a of document.querySelectorAll('a[href]')) {
-      const href = new URL(a.getAttribute('href'), location.href).href;
-      const text = clean(a.innerText || a.textContent || a.getAttribute('title'));
-      if (!isPdf(href, text)) continue;
-      if (!/^https:\/\/(www\.)?pesuacademy\.com\//i.test(href)) continue;
-      found.push({
-        id: btoa(unescape(encodeURIComponent(href))).replace(/=+$/,''),
-        url: href,
-        title: text || decodeURIComponent(href.split('/').pop().split('?')[0]) || 'Lecture PDF',
-        subject: inferSubject(),
-        page: location.href,
-        discoveredAt: Date.now()
-      });
-    }
-    if (!found.length) return;
-    const current = await chrome.storage.local.get(STORAGE_KEY);
-    const map = new Map((current[STORAGE_KEY] || []).map(x => [x.url, x]));
-    for (const item of found) map.set(item.url, { ...map.get(item.url), ...item });
-    await chrome.storage.local.set({ [STORAGE_KEY]: [...map.values()].slice(-1000) });
-    chrome.runtime.sendMessage({ type: 'SLIDES_UPDATED', count: found.length }).catch(() => {});
-  };
+  const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
 
-  scan();
+  function readContext() {
+    const text = clean(document.body?.innerText || '');
+    const courseMatch = text.match(/\b(UE\w{5,})\s*:\s*([^\n]{3,100})/i);
+    const subject = courseMatch ? clean(courseMatch[2]) : clean(document.title) || 'PESU Course';
+    const crumbs = [...document.querySelectorAll('a, li, [class*="breadcrumb"], h1, h2, h3')]
+      .map(el => clean(el.innerText || el.textContent))
+      .filter(value => value && value.length < 140);
+    const unit = crumbs.find(value => /^Unit\s*\d+/i.test(value)) || '';
+    const className = crumbs.find(value => value.length > 2 && value.length < 90 && !/^Unit\s*\d+/i.test(value) && value !== subject && !/^(My Courses|Course Units|Slides|Notes|Assignments)$/i.test(value)) || '';
+    return { subject, unit, className };
+  }
+
+  function publishContext() {
+    chrome.runtime.sendMessage({ type: 'PAGE_CONTEXT', context: readContext() }).catch(() => {});
+  }
+
+  function scanAnchors() {
+    publishContext();
+    // Keep the ordinary-link fallback for any PESU pages that expose direct PDFs.
+    const context = readContext();
+    const found = [...document.querySelectorAll('a[href]')].filter(anchor => {
+      try {
+        const url = new URL(anchor.href, location.href);
+        return url.hostname === 'files.pesuacademy.com' && url.pathname.startsWith('/elearning/') && url.pathname.toLowerCase().endsWith('.pdf');
+      } catch { return false; }
+    });
+    if (!found.length) return;
+    chrome.runtime.sendMessage({
+      type: 'PAGE_CONTEXT',
+      context: { ...context, className: context.className || clean(found[0].innerText) }
+    }).catch(() => {});
+  }
+
+  scanAnchors();
   const observer = new MutationObserver(() => {
-    clearTimeout(window.__pesuScanTimer);
-    window.__pesuScanTimer = setTimeout(scan, 700);
+    clearTimeout(window.__pesuContextTimer);
+    window.__pesuContextTimer = setTimeout(scanAnchors, 600);
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'SCAN_NOW') {
-      scan().then(() => sendResponse({ ok: true })).catch(e => sendResponse({ ok: false, error: e.message }));
-      return true;
+      scanAnchors();
+      sendResponse({ ok: true, context: readContext() });
     }
   });
 })();
