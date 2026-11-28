@@ -1,41 +1,46 @@
 # Slides Merger
 
-A Chromium extension that adds class-selection checkboxes directly to PESU Academy's Course Units table and merges the selected classes' slide PDFs into one local PDF.
+A Chrome extension for selecting slide documents from a supported course page and combining them into a single PDF.
 
 ## Features
-- Checkbox beside each class row that has slides; rows without slides are disabled.
-- Header checkbox selects/deselects all classes with slides.
-- Floating panel appears only while one or more classes are selected; it can be minimized while open.
-- Editable output filename.
-- Dedicated merge tab with extraction/download/merge progress and class/slide-specific errors.
-- PDF processing happens locally in the browser. No PESU credentials are requested or stored by this extension.
+
+- Select individual classes or use the table's select-all checkbox.
+- See selected class and slide totals in a floating panel.
+- Keep the panel hidden until at least one class is selected.
+- Choose an output filename.
+- Track extraction, download, and merge progress.
+- Review class- and slide-specific errors.
+- Process PDF files locally in the browser; sign-in details are not requested or stored.
 
 ## Install
-1. Run `npm install` in this project folder.
+
+1. In the project folder, run `npm install`.
 2. Run `npm run build`.
-3. Open `brave://extensions` (or `chrome://extensions`).
-4. Enable Developer mode and choose **Load unpacked**.
-5. Select the generated `dist` folder.
-6. Refresh the PESU Academy tab and open a course and a Unit tab. Class checkboxes should appear in the Course Units table; the panel appears after selecting a class.
+3. Open `chrome://extensions` or `brave://extensions`.
+4. Enable **Developer mode** and select **Load unpacked**.
+5. Choose the generated `dist` folder.
+6. Open or refresh a supported page. Select a class with slides to show the merger panel.
 
 ## Use
-1. Tick the classes you want, or use the checkbox in the table header.
-2. Edit the output filename if desired.
-3. Click **Merge & Download PDF**. No title pages are added.
-4. A new extension tab fetches the dynamically discovered PDF references and merges files in course-table order. Progress and completion status are also reflected in the page panel.
 
-## Notes and limitations
-- Extraction reads the class-row handler and requests that class's slide listing through the active PESU page session. It discovers reference-material/PDF URLs from the returned page; no URL, UUID, signature, cookie, or session token is hardcoded.
-- PESU may change its internal table markup or request format. This environment has not been tested against a live authenticated PESU course, so confirm that the listing request returns all slide documents and in the expected order before relying on the output.
-- Classes without an explicit positive slide count are not selectable when the table reports zero or no slides. Review each class's reported result and every failed slide.
-- A temporary document URL may expire; reopen the material in PESU and retry. The extension does not bypass login or access restrictions.
-- Use only with your own PESU account and materials you are authorized to access. Do not redistribute course materials.
-- Temporary signed URLs and document identifiers are handled in memory for the active merge. Do not share DevTools request URLs or commit session data.
+1. Select one or more classes in the page table.
+2. Set the output filename.
+3. Select **Merge & Download PDF**.
+4. Follow progress in the page panel or the merge tab. The output contains the selected PDFs in page-table order, without added title pages.
 
-## Permissions
-- `storage`: passes the merge job to the merge tab.
-- PESU Academy host access: reads the selected course's slide references using the student's active session.
-- `files.pesuacademy.com`: permits retrieval of PESU-hosted slide files.
+## Privacy and access
+
+- The extension uses your existing signed-in browser session to locate and download documents you can access.
+- It does not bypass sign-in or access restrictions.
+- Document links and PDF data are handled locally in the browser. Do not share temporary document links or session details.
+- If a temporary document link expires, reopen the document in the supported site and retry.
+
+## Notes
+
+- Extraction depends on the supported page's table markup and document-listing behavior; changes to the site may require updates.
+- The extraction flow has not been validated against a live authenticated session. Confirm that all documents are found and ordered correctly before relying on a merged file.
+- Rows with zero or unavailable slide counts cannot be selected. Check the merge tab for any reported failures.
 
 ## Development
-`npm run build` bundles the service worker and merge script with esbuild, then copies extension static assets to `dist/`.
+
+Run `npm run build` to bundle the service worker and merge script, then copy the extension's static files into `dist/`.
