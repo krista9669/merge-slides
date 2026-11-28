@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PESU Slides Merger</title><link rel="stylesheet" href="styles.css"></head>
+<body>
+  <header><div class="brand-mark">PS</div><div><h1>PESU Slides Merger</h1><p id="connection" class="status">Checking PESU tab…</p></div></header>
+  <div class="toolbar"><button id="scan" class="primary">↻ Scan page</button><span id="count" class="muted">0 discovered</span></div>
+  <input id="search" class="search" type="search" placeholder="Search subjects or slides…">
+  <div class="selection"><span id="selectedCount">0 selected</span><div><button id="selectAll" class="link">Select all</button><button id="clear" class="link">Clear</button></div></div>
+  <main id="list"></main><p id="empty" class="empty">No slides found yet.</p>
+  <div id="message" class="message" role="status"></div>
+  <footer><button id="download" disabled>Download selected</button><button id="merge" class="primary" disabled>Merge into PDF</button></footer>
+  <script src="popup.js"></script>
+</body></html>
