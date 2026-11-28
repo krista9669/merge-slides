@@ -1,4 +1,4 @@
-# PESU Slides Merger v0.4.0
+# Slides Merger
 
 A Chromium extension that adds class-selection checkboxes directly to PESU Academy's Course Units table and merges the selected classes' slide PDFs into one local PDF.
 
@@ -39,6 +39,3 @@ A Chromium extension that adds class-selection checkboxes directly to PESU Acade
 
 ## Development
 `npm run build` bundles the service worker and merge script with esbuild, then copies extension static assets to `dist/`.
-
-## Attribution
-The page-integration approach is informed by the public MIT-licensed `Tejas-022/pesu-slide-merger` project. This project is an independent adaptation and is not affiliated with PES University.
