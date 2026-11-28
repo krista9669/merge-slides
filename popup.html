@@ -1,13 +1,12 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PESU Slides Merger</title><link rel="stylesheet" href="styles.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PESU Slides Merger</title><link rel="stylesheet" href="styles.css"></head>
 <body>
-  <header><div class="brand-mark">PS</div><div><h1>PESU Slides Merger</h1><p id="connection" class="status">Checking PESU tab…</p></div></header>
-  <div class="toolbar"><button id="scan" class="primary">↻ Scan page</button><span id="count" class="muted">0 discovered</span></div>
-  <input id="search" class="search" type="search" placeholder="Search subjects or slides…">
-  <div class="selection"><span id="selectedCount">0 selected</span><div><button id="selectAll" class="link">Select all</button><button id="clear" class="link">Clear</button><button id="refresh" class="link">Refresh</button></div></div>
-  <main id="list"></main><p id="empty" class="empty">No PDFs captured yet.</p>
-  <div id="message" class="message" role="status"></div>
-  <footer><button id="download" disabled>Download selected</button><button id="merge" class="primary" disabled>Merge into PDF</button></footer>
-  <script src="popup.js"></script>
-</body></html>
+<header><div class="brand-mark">PS</div><div><h1>PESU Slides Merger</h1><p id="connection" class="status">Checking PESU tab…</p></div></header>
+<div class="toolbar"><button id="scan" class="primary">↻ Scan this unit</button><span id="count" class="muted">0 discovered</span></div>
+<input id="search" class="search" type="search" placeholder="Search subjects or slides…">
+<div class="selection"><span id="selectedCount">0 selected</span><div><button id="selectAll" class="link">Select all</button><button id="clearSelection" class="link">Clear selection</button><button id="refresh" class="link">Refresh</button></div></div>
+<div class="results-heading"><strong>Discovered slides</strong><div><button id="collapse" class="link">Collapse</button><button id="clearResults" class="link danger">Clear results</button></div></div>
+<main id="results"><div id="list"></div><p id="empty" class="empty">No PDFs captured yet. Open a PESU course unit and scan it.</p></main>
+<div id="message" class="message" role="status"></div>
+<footer><button id="download" disabled>Download selected</button><button id="merge" class="primary" disabled>Merge into PDF</button></footer>
+<script src="popup.js"></script></body></html>

@@ -1,52 +1,101 @@
 (() => {
   if (window.__pesuSlidesMergerLoaded) return;
   window.__pesuSlidesMergerLoaded = true;
+  const clean = v => String(v || '').replace(/\s+/g, ' ').trim();
 
-  const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
-
-  function readContext() {
-    const text = clean(document.body?.innerText || '');
-    const courseMatch = text.match(/\b(UE\w{5,})\s*:\s*([^\n]{3,100})/i);
-    const subject = courseMatch ? clean(courseMatch[2]) : clean(document.title) || 'PESU Course';
-    const crumbs = [...document.querySelectorAll('a, li, [class*="breadcrumb"], h1, h2, h3')]
-      .map(el => clean(el.innerText || el.textContent))
-      .filter(value => value && value.length < 140);
-    const unit = crumbs.find(value => /^Unit\s*\d+/i.test(value)) || '';
-    const className = crumbs.find(value => value.length > 2 && value.length < 90 && !/^Unit\s*\d+/i.test(value) && value !== subject && !/^(My Courses|Course Units|Slides|Notes|Assignments)$/i.test(value)) || '';
-    return { subject, unit, className };
+  function visible(el) {
+    if (!el) return false;
+    const r=el.getBoundingClientRect(), s=getComputedStyle(el);
+    return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none';
   }
-
-  function publishContext() {
-    chrome.runtime.sendMessage({ type: 'PAGE_CONTEXT', context: readContext() }).catch(() => {});
+  function pageText(){return clean(document.body?.innerText||'')}
+  function readContext(className='') {
+    const text=pageText();
+    const code=(location.href.match(/\b(UE\w{5,})\b/i)||text.match(/\b(UE\w{5,})\s*:/i)||[])[1]||'';
+    const courseMatch=text.match(/\bUE\w{5,}\s*:\s*([^\n]{3,100})/i);
+    const subject=clean(courseMatch?.[1]||document.title||'PESU Course');
+    const unitEl=[...document.querySelectorAll('a,button,li,[role="tab"],.active')].find(e=>visible(e)&&/^Unit\s*\d+/i.test(clean(e.innerText)));
+    const unit=clean(unitEl?.innerText || (text.match(/\bUnit\s*\d+\s*[:\-][^\n]*/i)||[])[0] || '');
+    return {subject,courseCode:code,unit,className:clean(className),page:location.href};
   }
+  function send(type,context){try{chrome.runtime.sendMessage({type,context})}catch{}}
+  function publish(){send('PAGE_CONTEXT',readContext())}
 
-  function scanAnchors() {
-    publishContext();
-    // Keep the ordinary-link fallback for any PESU pages that expose direct PDFs.
-    const context = readContext();
-    const found = [...document.querySelectorAll('a[href]')].filter(anchor => {
-      try {
-        const url = new URL(anchor.href, location.href);
-        return url.hostname === 'files.pesuacademy.com' && url.pathname.startsWith('/elearning/') && url.pathname.toLowerCase().endsWith('.pdf');
-      } catch { return false; }
+  function findSlidesTable(){
+    for(const table of document.querySelectorAll('table')){
+      const rows=[...table.querySelectorAll('tr')];
+      const header=rows.find(r=>[...r.cells].some(c=>/^Slides$/i.test(clean(c.innerText))));
+      if(header){
+        const index=[...header.cells].findIndex(c=>/^Slides$/i.test(clean(c.innerText)));
+        if(index>=0)return {rows:rows.filter(r=>r!==header&&r.cells.length>index),index};
+      }
+    }
+    return null;
+  }
+  function interactiveIn(cell){
+    return [...cell.querySelectorAll('a,button,[role="button"],[onclick],i,svg,img')].find(visible) || cell;
+  }
+  function eyeControls(){
+    const els=[...document.querySelectorAll('a,button,[role="button"],[title],[aria-label],i,svg,img')].filter(visible);
+    return els.filter(el=>{
+      const label=clean([el.getAttribute('title'),el.getAttribute('aria-label'),el.getAttribute('alt'),el.innerText,el.className?.baseVal,el.className].join(' ')).toLowerCase();
+      return /view|eye|preview|open/.test(label) || /fa-eye|eye|visibility|icon-eye/.test(label);
     });
-    if (!found.length) return;
-    chrome.runtime.sendMessage({
-      type: 'PAGE_CONTEXT',
-      context: { ...context, className: context.className || clean(found[0].innerText) }
-    }).catch(() => {});
+  }
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  async function clickAndWait(el){
+    if(!el||!visible(el))return false;
+    el.click(); await wait(900); return true;
+  }
+  async function returnToCourseUnits(){
+    const crumb=[...document.querySelectorAll('a,button,[role="button"]')].find(e=>visible(e)&&/^Course Units$/i.test(clean(e.innerText)));
+    if(crumb){crumb.click();await wait(650);return;}
+    if(/studentProfilePESU/i.test(location.href)) return;
+    history.back(); await wait(900);
+  }
+  async function scanUnit(){
+    publish();
+    const table=findSlidesTable();
+    if(!table) throw new Error('Could not find the Course Units table with a Slides column. Open the Course Units tab first.');
+    const tasks=table.rows.map(row=>{
+      const className=clean(row.cells[0]?.innerText);
+      const cell=row.cells[table.index];
+      const count=parseInt(clean(cell?.innerText).match(/\d+/)?.[0]||'0',10);
+      return {row,className,cell,count};
+    }).filter(x=>x.className&&x.count>0&&x.cell);
+    if(!tasks.length) throw new Error('No classes with slides were found in the active unit.');
+    let opened=0;
+    for(const task of tasks){
+      send('CLASS_CONTEXT',readContext(task.className));
+      await clickAndWait(interactiveIn(task.cell));
+      // PESU opens the class's Slides list. Eye/view controls open each PDF.
+      await wait(500);
+      const controls=eyeControls();
+      if(controls.length){
+        for(const control of controls){
+          send('CLASS_CONTEXT',readContext(task.className));
+          await clickAndWait(control);
+          opened++;
+          await wait(500);
+        }
+      } else {
+        // Some PESU layouts render a PDF directly after clicking the slide count.
+        await wait(1000);
+      }
+      await returnToCourseUnits();
+      await wait(350);
+    }
+    return {classes:tasks.length,opened};
   }
 
-  scanAnchors();
-  const observer = new MutationObserver(() => {
-    clearTimeout(window.__pesuContextTimer);
-    window.__pesuContextTimer = setTimeout(scanAnchors, 600);
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (message?.type === 'SCAN_NOW') {
-      scanAnchors();
-      sendResponse({ ok: true, context: readContext() });
+  publish();
+  const observer=new MutationObserver(()=>{clearTimeout(window.__pesuCtxTimer);window.__pesuCtxTimer=setTimeout(publish,500)});
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+  chrome.runtime.onMessage.addListener((msg,_sender,respond)=>{
+    if(msg?.type==='SCAN_NOW'){publish();respond({ok:true,context:readContext()});}
+    if(msg?.type==='SCAN_ACTIVE_UNIT'){
+      scanUnit().then(result=>respond({ok:true,...result})).catch(error=>respond({ok:false,error:error.message}));
+      return true;
     }
   });
 })();
