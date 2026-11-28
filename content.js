@@ -1,16 +1,18 @@
 (() => {
   'use strict';
 
-  // PESU's Course Units table encodes the class and content identifiers in inline handlers.
+  if (window.__psmInitialized) return;
+  window.__psmInitialized = true;
+
   const SLIDES_TYPE = '2';
   const ROW_SELECTOR = 'tr[onclick*="handleclasscoursecontentunit"]';
+  const CLASS_CHECKBOX_SELECTOR = 'input[data-psm-class-checkbox]';
   const CALL_RE = /handleclasscoursecontentunit\(\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*(\d+)/i;
-  // PESU currently spells this route "referenceMeterials" in the Academy URL.
-  const DOC_RE = /\/Academy\/a\/referenceMeterials\/([A-Za-z]+)\/([0-9a-fA-F-]{36})/g;
+  const DOC_PATH_RE = /\/Academy\/a\/referenceMeterials\/[A-Za-z]+\/[0-9a-fA-F-]{36}/i;
   let panel = null;
 
   const clean = value => String(value || '').replace(/\s+/g, ' ').trim();
-  const safeName = value => clean(value).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120) || 'PESU slides';
+  const safeName = value => clean(value).replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/[. ]+$/g, '').slice(0, 120) || 'PESU slides';
 
   function parseCall(value) {
     const match = clean(value).match(CALL_RE);
@@ -29,9 +31,21 @@
     return null;
   }
 
+  function slideCount(cell) {
+    const labels = [cell.textContent, cell.getAttribute('aria-label'), cell.title];
+    cell.querySelectorAll('[aria-label], [title], img[alt]').forEach(element => {
+      labels.push(element.getAttribute('aria-label'), element.getAttribute('title'), element.getAttribute('alt'));
+    });
+    const text = clean(labels.filter(Boolean).join(' '));
+    if (/no\s+slides?/i.test(text)) return 0;
+    const match = text.match(/\d+/);
+    return match ? Number(match[0]) : null;
+  }
+
   function rowTitle(row) {
     const short = row.querySelector('.short-title');
-    return clean((short && (short.getAttribute('title') || short.textContent)) || row.cells?.[1]?.textContent || 'Class');
+    const classCellIndex = row.querySelector(':scope > .psm-class-cell') ? 2 : 1;
+    return clean((short && (short.getAttribute('title') || short.textContent)) || row.cells?.[classCellIndex]?.textContent || 'Class');
   }
 
   function menuId() {
@@ -52,81 +66,117 @@
   function unitName() {
     const active = [...document.querySelectorAll('.nav-tabs li.active a, .nav-tabs a.active, [role="tab"][aria-selected="true"]')]
       .map(el => clean(el.textContent)).find(text => /^Unit\s*\d+/i.test(text));
-    if (!active) return '';
-    return active.match(/^Unit\s*\d+/i)?.[0] || active;
+    return active?.match(/^Unit\s*\d+/i)?.[0] || '';
+  }
+
+  function eligibleCheckboxes() {
+    return [...document.querySelectorAll(CLASS_CHECKBOX_SELECTOR)].filter(cb =>
+      cb.isConnected && cb.closest('table')?.getClientRects().length > 0
+      && !cb.disabled && cb.dataset.psmSlideCount !== undefined
+    );
   }
 
   function selected() {
-    return [...document.querySelectorAll('#psm-panel .psm-check:checked')]
-      .filter(cb => cb.isConnected && cb.dataset.call)
-      .map(cb => ({ title: cb.dataset.title, call: JSON.parse(cb.dataset.call) }));
+    return eligibleCheckboxes().filter(cb => cb.checked).map(cb => ({
+      title: cb.dataset.title,
+      slideCount: Number(cb.dataset.psmSlideCount),
+      call: JSON.parse(cb.dataset.call)
+    }));
+  }
+
+  function documentIdentity(value) {
+    const url = new URL(value);
+    return `${url.origin}${url.pathname}`;
+  }
+
+  function updateCheckbox(checkbox, row) {
+    const info = slidesCell(row);
+    const count = info ? slideCount(info.cell) : 0;
+    const hasSlides = !!info && count !== null && count > 0;
+
+    checkbox.dataset.psmClassCheckbox = '';
+    checkbox.className = 'psm-check';
+    checkbox.disabled = !hasSlides;
+    if (hasSlides) {
+      if (checkbox.dataset.call && checkbox.dataset.call !== JSON.stringify(info.call)) checkbox.checked = false;
+      checkbox.dataset.call = JSON.stringify(info.call);
+      checkbox.dataset.title = rowTitle(row);
+      checkbox.dataset.psmSlideCount = String(count);
+      checkbox.title = `Include ${rowTitle(row)} (${count} slides)`;
+    } else {
+      checkbox.checked = false;
+      delete checkbox.dataset.call;
+      delete checkbox.dataset.title;
+      delete checkbox.dataset.psmSlideCount;
+      checkbox.title = info ? 'Slide count unavailable or no slides available' : 'No slides available for this class';
+    }
   }
 
   function decorateTable(table) {
-    if (table.dataset.psmDecorated === '1') return;
     const rows = [...table.querySelectorAll(ROW_SELECTOR)];
     if (!rows.length) return;
-    table.dataset.psmDecorated = '1';
-
     const header = table.querySelector('thead tr') || [...table.querySelectorAll('tr')].find(row => !row.matches(ROW_SELECTOR));
     if (header) {
-      const cell = document.createElement(header.cells?.[0]?.tagName === 'TH' ? 'th' : 'td');
-      cell.className = 'psm-cell';
-      const all = document.createElement('input');
-      all.type = 'checkbox';
-      all.className = 'psm-all';
-      all.title = 'Select all classes with slides';
-      all.setAttribute('aria-label', 'Select all classes with slides');
-      all.addEventListener('change', () => {
-        table.querySelectorAll('.psm-check:not(:disabled)').forEach(cb => { cb.checked = all.checked; });
-        updatePanel();
-      });
-      cell.appendChild(all);
-      header.insertBefore(cell, header.firstChild);
+      let all = header.querySelector('.psm-all');
+      if (!all) {
+        const cell = document.createElement(header.cells?.[0]?.tagName === 'TH' ? 'th' : 'td');
+        cell.className = 'psm-cell psm-head-cell';
+        all = document.createElement('input');
+        all.type = 'checkbox';
+        all.className = 'psm-all';
+        all.title = 'Select all classes with slides';
+        all.setAttribute('aria-label', 'Select all classes with slides');
+        cell.appendChild(all);
+        header.insertBefore(cell, header.firstChild);
+      }
     }
 
     rows.forEach(row => {
-      const cell = document.createElement('td');
-      cell.className = 'psm-cell';
-      cell.addEventListener('click', event => event.stopPropagation());
-      const checkbox = document.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.className = 'psm-check';
-      const slideInfo = slidesCell(row);
-      const hasSlides = !!slideInfo && !/^\s*(?:-|–|—)?\s*$/.test(slideInfo.cell.textContent);
-      if (hasSlides) {
-        checkbox.dataset.call = JSON.stringify(slideInfo.call);
-        checkbox.dataset.title = rowTitle(row);
-        checkbox.title = `Include ${rowTitle(row)}`;
-      } else {
-        checkbox.disabled = true;
-        checkbox.title = 'No slides available for this class';
+      let cell = row.querySelector(':scope > .psm-class-cell');
+      let checkbox = cell?.querySelector(CLASS_CHECKBOX_SELECTOR);
+      if (!cell) {
+        cell = document.createElement('td');
+        cell.className = 'psm-cell psm-class-cell';
+        row.insertBefore(cell, row.firstChild);
       }
-      checkbox.addEventListener('change', updatePanel);
-      cell.appendChild(checkbox);
-      row.insertBefore(cell, row.firstChild);
+      if (!checkbox) {
+        checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        cell.appendChild(checkbox);
+      }
+      updateCheckbox(checkbox, row);
     });
-    ensurePanel();
-    updatePanel();
   }
 
   function scanPage() {
     const tables = new Set([...document.querySelectorAll(ROW_SELECTOR)].map(row => row.closest('table')).filter(Boolean));
     tables.forEach(decorateTable);
-    if (panel) panel.style.display = document.querySelector('#psm-panel .psm-check') ? '' : 'none';
+    if (tables.size) {
+      ensurePanel();
+      panel.style.display = 'block';
+      updatePanel();
+    }
   }
 
   function ensurePanel() {
+    if (panel) {
+      if (!panel.isConnected) document.body.appendChild(panel);
+      return;
+    }
+    panel = document.getElementById('psm-panel');
     if (panel) return;
     panel = document.createElement('section');
     panel.id = 'psm-panel';
+    panel.setAttribute('aria-label', 'PESU Slides Merger');
     panel.innerHTML = `
-      <div class="psm-head"><span class="psm-brand"><span class="psm-logo">PS</span><span>Slide Merger</span></span><button type="button" class="psm-min" aria-label="Minimise panel" title="Minimise">−</button></div>
+      <div class="psm-head"><span class="psm-brand"><span class="psm-logo">PS</span><span>PESU Slides Merger</span></span><button type="button" class="psm-min" aria-label="Minimise panel" title="Minimise">−</button></div>
       <div class="psm-body">
-        <div class="psm-count">0 classes selected</div>
-        <label class="psm-label">Output file name<input type="text" class="psm-name" autocomplete="off"></label>
+        <div class="psm-count">Selected classes: 0</div>
+        <div class="psm-slide-count">Selected slides: 0</div>
+        <label class="psm-label">Output filename<input type="text" class="psm-name" autocomplete="off"></label>
         <label class="psm-opt"><input type="checkbox" class="psm-divider" checked> Add a title page before each class</label>
-        <button type="button" class="psm-go" disabled>Merge &amp; download PDF</button>
+        <button type="button" class="psm-go" disabled>Merge &amp; Download PDF</button>
+        <div class="psm-progress" role="progressbar" aria-label="Extraction progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
         <div class="psm-status" role="status" aria-live="polite"></div>
         <div class="psm-foot">Runs locally in your browser · Uses your PESU access</div>
       </div>`;
@@ -134,39 +184,51 @@
 
     panel.querySelector('.psm-min').addEventListener('click', () => {
       panel.classList.toggle('psm-collapsed');
-      panel.querySelector('.psm-min').textContent = panel.classList.contains('psm-collapsed') ? '+' : '−';
+      const collapsed = panel.classList.contains('psm-collapsed');
+      panel.querySelector('.psm-min').textContent = collapsed ? '+' : '−';
+      panel.querySelector('.psm-min').setAttribute('aria-label', collapsed ? 'Expand panel' : 'Minimise panel');
     });
     panel.querySelector('.psm-go').addEventListener('click', startMerge);
+    panel.querySelector('.psm-name').addEventListener('input', event => { event.target.dataset.userEdited = 'true'; });
     chrome.storage.local.get('psmDivider').then(data => {
-      const option = panel.querySelector('.psm-divider');
-      if (data.psmDivider === false) option.checked = false;
-    }).catch(() => {});
+      if (panel && data.psmDivider === false) panel.querySelector('.psm-divider').checked = false;
+    }).catch(() => setStatus('Could not load saved preferences.', true));
     panel.querySelector('.psm-divider').addEventListener('change', event => {
-      chrome.storage.local.set({ psmDivider: event.target.checked }).catch(() => {});
+      chrome.storage.local.set({ psmDivider: event.target.checked }).catch(() => setStatus('Could not save this preference.', true));
     });
   }
 
   function updatePanel() {
     if (!panel) return;
     const items = selected();
-    panel.querySelector('.psm-count').textContent = `${items.length} class${items.length === 1 ? '' : 'es'} selected`;
+    const slideTotal = items.reduce((sum, item) => sum + item.slideCount, 0);
+    panel.querySelector('.psm-count').textContent = `Selected classes: ${items.length}`;
+    panel.querySelector('.psm-slide-count').textContent = `Selected slides: ${slideTotal}`;
     panel.querySelector('.psm-go').disabled = items.length === 0;
     const name = panel.querySelector('.psm-name');
-    if (!name.dataset.userEdited) {
-      name.value = safeName(`${courseName()} ${unitName()} slides`);
-    }
-    const allBoxes = [...document.querySelectorAll('.psm-check:not(:disabled)')];
+    if (!name.dataset.userEdited) name.value = safeName(`${courseName()} ${unitName()} slides`);
+
+    const allBoxes = eligibleCheckboxes();
     document.querySelectorAll('.psm-all').forEach(all => {
       all.checked = allBoxes.length > 0 && allBoxes.every(cb => cb.checked);
       all.indeterminate = allBoxes.some(cb => cb.checked) && !all.checked;
     });
   }
 
-  function setStatus(message, isError = false) {
-    const status = panel?.querySelector('.psm-status');
-    if (!status) return;
+  function setStatus(message, isError = false, progress = null) {
+    if (!panel) return;
+    const status = panel.querySelector('.psm-status');
     status.textContent = message;
     status.classList.toggle('psm-error', isError);
+    if (progress !== null) {
+      const value = Math.max(0, Math.min(100, Math.round(progress * 100)));
+      panel.querySelector('.psm-progress').setAttribute('aria-valuenow', String(value));
+      panel.querySelector('.psm-progress span').style.width = `${value}%`;
+    }
+  }
+
+  function updateProgress(message, progress) {
+    setStatus(message, false, progress);
   }
 
   async function findSlideLinks(call) {
@@ -180,13 +242,32 @@
     });
     if (!response.ok) throw new Error(`PESU returned HTTP ${response.status}`);
     const html = await response.text();
-    const seen = new Set();
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const candidates = [];
+    for (const element of parsed.querySelectorAll('[href], [src], [data-url], [data-href]')) {
+      for (const attribute of ['href', 'src', 'data-url', 'data-href']) {
+        const value = element.getAttribute(attribute);
+        if (value) candidates.push(value);
+      }
+    }
+    for (const match of html.matchAll(/(?:https?:\/\/[^"'<>\\\s]+|\/[^"'<>\\\s]+)/g)) candidates.push(match[0]);
+
     const links = [];
-    for (const match of html.matchAll(DOC_RE)) {
-      const key = `${match[1]}/${match[2]}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      links.push(`${location.origin}/Academy/a/referenceMeterials/${match[1]}/${match[2]}`);
+    const seen = new Set();
+    for (const candidate of candidates) {
+      let url;
+      try { url = new URL(candidate.replace(/&amp;/g, '&'), location.origin); }
+      catch { continue; }
+      const hostAllowed = url.hostname === 'files.pesuacademy.com'
+        || url.hostname === 'www.pesuacademy.com' || url.hostname === 'pesuacademy.com';
+      const isReference = DOC_PATH_RE.test(url.pathname);
+      const isPdf = /\.pdf$/i.test(url.pathname) && hostAllowed;
+      const isElearningFile = url.hostname === 'files.pesuacademy.com' && /^\/elearning\//i.test(url.pathname);
+      if (url.protocol !== 'https:' || !hostAllowed || (!isReference && !isPdf && !isElearningFile)) continue;
+      const identity = documentIdentity(url.href);
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      links.push(url.href);
     }
     return links;
   }
@@ -196,28 +277,41 @@
     if (!items.length) return;
     const button = panel.querySelector('.psm-go');
     button.disabled = true;
+    setStatus('Starting slide extraction…', false, 0);
     try {
       const classes = [];
+      const linkSet = new Set();
       for (let index = 0; index < items.length; index++) {
-        setStatus(`Finding slides ${index + 1} of ${items.length}: ${items[index].title}`);
-        let links = [];
-        try { links = await findSlideLinks(items[index].call); }
-        catch (error) { console.warn('[PESU Slides Merger]', items[index].title, error); }
-        classes.push({ title: items[index].title, links });
+        const item = items[index];
+        updateProgress(`Finding slides ${index + 1} of ${items.length}: ${item.title}`, index / items.length);
+        try {
+          const links = await findSlideLinks(item.call);
+          const uniqueLinks = links.filter(link => {
+            const identity = documentIdentity(link);
+            if (linkSet.has(identity)) return false;
+            linkSet.add(identity);
+            return true;
+          });
+          classes.push({ title: item.title, links: uniqueLinks, error: null });
+          if (!uniqueLinks.length) classes[classes.length - 1].error = 'No slide PDFs were found for this class.';
+        } catch (error) {
+          classes.push({ title: item.title, links: [], error: String(error?.message || error) });
+        }
       }
       const total = classes.reduce((sum, item) => sum + item.links.length, 0);
       if (!total) {
-        setStatus('No slide files found. Check that you are signed in and try again.', true);
-        return;
+        const failures = classes.filter(item => item.error).map(item => `${item.title}: ${item.error}`).join(' ');
+        throw new Error(failures || 'No slide PDFs were found. Check your PESU session and try again.');
       }
       const fileName = safeName(panel.querySelector('.psm-name').value);
       const job = {
-        fileName: `${fileName}.pdf`, divider: panel.querySelector('.psm-divider').checked,
+        fileName: /\.pdf$/i.test(fileName) ? fileName : `${fileName}.pdf`,
+        divider: panel.querySelector('.psm-divider').checked,
         course: courseName(), unit: unitName(), classes
       };
       const result = await chrome.runtime.sendMessage({ type: 'PSM_START_MERGE', job });
       if (!result?.ok) throw new Error(result?.error || 'Could not open the merge tab');
-      setStatus(`Found ${total} document link${total === 1 ? '' : 's'}. Merging in a new tab…`);
+      updateProgress(`Found ${total} document${total === 1 ? '' : 's'}. Merging in a new tab…`, 1);
     } catch (error) {
       setStatus(String(error?.message || error), true);
     } finally {
@@ -225,12 +319,38 @@
     }
   }
 
+  document.addEventListener('change', event => {
+    const target = event.target;
+    if (target.matches('.psm-all')) {
+      eligibleCheckboxes().forEach(cb => { cb.checked = target.checked; });
+      updatePanel();
+    } else if (target.matches(CLASS_CHECKBOX_SELECTOR)) {
+      updatePanel();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest('.psm-cell')) event.stopPropagation();
+  });
+
+  chrome.runtime.onMessage.addListener(message => {
+    if (message?.type === 'PSM_PROGRESS' && panel) {
+      updateProgress(message.status || 'Processing selected PDFs…', message.progress);
+    }
+  });
+
   let scheduled = false;
-  const observer = new MutationObserver(() => {
-    if (scheduled) return;
+  const observer = new MutationObserver(records => {
+    const relevant = records.some(record => {
+      const target = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      return !target?.closest('#psm-panel, .psm-cell');
+    });
+    if (!relevant || scheduled) return;
     scheduled = true;
     requestAnimationFrame(() => { scheduled = false; scanPage(); });
   });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  observer.observe(document.documentElement, {
+    childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ['class', 'aria-selected', 'hidden', 'style']
+  });
   scanPage();
 })();
